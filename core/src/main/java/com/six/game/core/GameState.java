@@ -35,6 +35,10 @@ public class GameState {
     public Random random = new Random();
     /** 剧情旗标：set_flag/check_flag 动作读写，随存档保存。 */
     public final java.util.HashMap<String, Integer> storyFlags = new java.util.HashMap<>();
+    /** 被 disable 动作禁用的功能名："pause"/"save"/"load"/"menu"/"speed"。enable 恢复。 */
+    public final java.util.HashSet<String> disabledFeatures = new java.util.HashSet<>();
+    /** 全局时间倍率（set_speed 动作写入，倍速档位条与它同步），Clock 每帧读取。 */
+    public float speedScale = 1f;
     public String ending;
     public float worldWidth = 3200f, worldHeight = 1800f;
 
@@ -443,6 +447,55 @@ public class GameState {
             }
         }
         return n;
+    }
+
+    /**
+     * 热重载后清理引用了已删除定义的活对象(卡牌实例/后台事件/窗口状态)。
+     * 返回清理摘要,逐条对应一次现场处理,供日志面板显示。
+     */
+    public List<String> purgeRemovedContent() {
+        List<String> notes = new ArrayList<>();
+
+        // 1. def 已被删除的卡牌实例直接移除(槽里的牌也会被 removeCard 放出来再删?不——removeCard 只清槽位引用)
+        int removedCards = 0;
+        for (ElementInstance c : new ArrayList<>(cards)) {
+            if (!library.has(c.def.id)) {
+                removeCard(c);
+                removedCards++;
+            }
+        }
+        if (removedCards > 0) notes.add("移除失效卡牌 x" + removedCards);
+
+        // 2. 后台自动事件:event 定义被删的循环直接摘除(否则结算时会跑已删的动作树)
+        int removedBg = 0;
+        for (BackgroundRun r : new ArrayList<>(backgrounds)) {
+            if (!events.has(r.event.id)) {
+                backgrounds.remove(r);
+                removedBg++;
+            }
+        }
+        if (removedBg > 0) notes.add("摘除后台事件 x" + removedBg);
+
+        // 3. 窗口状态:引用被删事件的窗口安全回收(事件窗关窗放牌,行动窗复位放牌)
+        for (Situation s : new ArrayList<>(situations)) {
+            if (s.eventWindow) {
+                if ((s.running != null && !events.has(s.running.id))
+                    || (s.selected != null && !events.has(s.selected.id))) {
+                    s.stop(); // 事件窗 → finish():放回牌并关窗
+                    notes.add("关闭事件窗: " + s.situationId);
+                }
+            } else if (s.running != null && !events.has(s.running.id)) {
+                s.stop(); // 行动窗 → reset():放回牌回到待机
+                notes.add("停止并复位窗口: " + s.situationId);
+            } else if (s.selected != null && !events.has(s.selected.id)) {
+                s.reset();
+                notes.add("复位窗口(所选事件已删): " + s.situationId);
+            } else if (s.verbId != null && !library.hasVerb(s.verbId)) {
+                s.reset();
+                notes.add("复位窗口(行动定义已删): " + s.situationId);
+            }
+        }
+        return notes;
     }
 
     /** 摧毁桌面上最多 amount 张带 targetAspect 词条的未锁定散牌(-1=全部,按堆叠计数)。行动窗/事件槽里的牌不受影响。返回摧毁张数。 */

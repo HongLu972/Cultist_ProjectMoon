@@ -7,4 +7,9 @@ package com.six.game.core;
 public class VerbDef {
     public String id;
     public String icon;
+
+    /** 热重载:原地更新字段,保持对象身份(已打开的窗口引用着同一个 VerbDef)。 */
+    public void copyFrom(VerbDef o) {
+        icon = o.icon;
+    }
 }

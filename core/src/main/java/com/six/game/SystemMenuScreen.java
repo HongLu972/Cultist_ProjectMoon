@@ -47,11 +47,18 @@ public class SystemMenuScreen implements Screen {
         window.add(new Label(ui.texts.get("ui.menu_title", "系统菜单"), ui.labelStyle(Color.GOLD))).padBottom(24).row();
 
         window.add(menuBtn(ui.texts.get("ui.menu_resume", "▶  返回游戏"), this::backToGame)).width(300).height(52).padBottom(12).row();
-        window.add(menuBtn(ui.texts.get("ui.menu_save", "💾 保存游戏"), this::openSave)).width(300).height(52).padBottom(12).row();
-        window.add(menuBtn(ui.texts.get("ui.menu_load", "📂 读取游戏"), this::openLoad)).width(300).height(52).padBottom(12).row();
+        TextButton saveBtn = menuBtn(ui.texts.get("ui.menu_save", "💾 保存游戏"), this::openSave);
+        TextButton loadBtn = menuBtn(ui.texts.get("ui.menu_load", "📂 读取游戏"), this::openLoad);
+        TextButton exitBtn = menuBtn(ui.texts.get("ui.menu_exit", "🏠 保存并回到主菜单"), this::exitToMenu);
+        // disable 动作可以禁用这些功能("save"/"load"/"menu")
+        applyFeatureLock(saveBtn, "save");
+        applyFeatureLock(loadBtn, "load");
+        applyFeatureLock(exitBtn, "menu");
+        window.add(saveBtn).width(300).height(52).padBottom(12).row();
+        window.add(loadBtn).width(300).height(52).padBottom(12).row();
         window.add(menuBtn(ui.texts.get("ui.menu_mods", "🛠️ 打开 Mod 管理器"), this::openMods)).width(300).height(52).padBottom(12).row();
         window.add(menuBtn(ui.texts.get("ui.settings_title", "⚙ 设置"), this::openSettings)).width(300).height(52).padBottom(12).row();
-        window.add(menuBtn(ui.texts.get("ui.menu_exit", "🏠 保存并回到主菜单"), this::exitToMenu)).width(300).height(52).padBottom(20).row();
+        window.add(exitBtn).width(300).height(52).padBottom(20).row();
 
         // 音量行：实时调节
         Table volRow = new Table();
@@ -69,7 +76,7 @@ public class SystemMenuScreen implements Screen {
         window.add(volRow).row();
 
         mainWindow = window;
-        root.add(mainWindow).row();
+        stage.addActor(mainWindow); // 直接挂 stage 手动居中 — 不进 root Table,避免与不可见窗口互相挤占布局
 
         // --- 设置子界面(目前只有语言) ---
         settingsWindow = new Table();
@@ -97,7 +104,8 @@ public class SystemMenuScreen implements Screen {
         settingsWindow.add(langHint).padBottom(18).row();
         settingsWindow.add(menuBtn(ui.texts.get("ui.back", "返回"), this::showMainMenuWindow)).width(300).height(52).row();
         settingsWindow.setVisible(false);
-        root.add(settingsWindow);
+        stage.addActor(settingsWindow);
+        centerWindow(mainWindow);
 
         // ESC 也能返回游戏
         stage.addListener(new InputListener() {
@@ -123,6 +131,20 @@ public class SystemMenuScreen implements Screen {
         return b;
     }
 
+    /** 被 disable("feature") 禁用的按钮:置灰且不可点。 */
+    private void applyFeatureLock(TextButton b, String feature) {
+        if (state.disabledFeatures.contains(feature)) {
+            b.setDisabled(true);
+            b.setColor(0.5f, 0.5f, 0.5f, 0.7f);
+        }
+    }
+
+    /** 手动把窗口摆到舞台正中(pack 后调用)。 */
+    private void centerWindow(Table w) {
+        w.pack();
+        w.setPosition(Math.round((stage.getWidth() - w.getWidth()) / 2f), Math.round((stage.getHeight() - w.getHeight()) / 2f));
+    }
+
     private void backToGame() {
         ((com.badlogic.gdx.Game) Gdx.app.getApplicationListener()).setScreen(game);
     }
@@ -138,17 +160,19 @@ public class SystemMenuScreen implements Screen {
     }
 
     private void openMods() {
-        ((com.badlogic.gdx.Game) Gdx.app.getApplicationListener()).setScreen(new ModEditorScreen(ui));
+        ((com.badlogic.gdx.Game) Gdx.app.getApplicationListener()).setScreen(new ModManagerScreen(ui, this::backToGame));
     }
 
     private void openSettings() {
         mainWindow.setVisible(false);
         settingsWindow.setVisible(true);
+        centerWindow(settingsWindow);
     }
 
     private void showMainMenuWindow() {
         settingsWindow.setVisible(false);
         mainWindow.setVisible(true);
+        centerWindow(mainWindow);
     }
 
     /** 语言偏好写回 data/config.json(ModManager 外部优先读取的位置),下次启动生效。 */
@@ -184,6 +208,8 @@ public class SystemMenuScreen implements Screen {
     @Override
     public void resize(int width, int height) {
         stage.getViewport().update(width, height);
+        if (settingsWindow.isVisible()) centerWindow(settingsWindow);
+        else centerWindow(mainWindow);
     }
 
     @Override

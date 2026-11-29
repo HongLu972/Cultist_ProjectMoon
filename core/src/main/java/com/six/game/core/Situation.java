@@ -15,6 +15,8 @@ public class Situation {
     public float timer;
     public float x, y;
     public boolean finished;
+    /** 本事件容器(事件出现时从 def.content 初始化;get_from_slot/check_content 读写;详情面板显示)。 */
+    public final Map<String, Integer> content = new HashMap<>();
 
     private final GameState state;
     private final boolean hasCarrier;
@@ -35,6 +37,7 @@ public class Situation {
         this.eventWindow = true;
         this.hasCarrier = carrier != null;
         this.selected = event;
+        content.putAll(event.content);
         if (carrier != null) {
             Slot s = new Slot(situationId + ":carrier", "carrier", Map.of(), false);
             s.content = carrier;
@@ -91,6 +94,8 @@ public class Situation {
 
         if (!eventWindow && slotIndex == 0) {
             selected = state.events.require(placed.def.eventFor(verbId));
+            content.clear();
+            content.putAll(selected.content);
             for (SlotDef sd : selected.slots) {
                 slots.add(new Slot(situationId + ":" + sd.id, sd.id, sd.accepts, sd.required));
             }
@@ -184,6 +189,9 @@ public class Situation {
         running = selected;
         timer = running.time;
 
+        // 事件出现(开始读条):立刻执行 onInitialize 动作树,在倒计时结束之前
+        runOnInitialize(running);
+
         // 开始瞬间先吸一次
         tryForceDrain();
         // 再锁定
@@ -211,10 +219,31 @@ public class Situation {
         if (ctx.next != null) {
             running = state.events.require(ctx.next);
             timer = running.time;
+            if (ctx.keepContent) {
+                // trigger_remain_content:容器原样带到下一事件
+            } else {
+                content.clear();
+                content.putAll(running.content);
+            }
+            runOnInitialize(running);
         } else if (eventWindow) {
             finish();
         } else {
             reset();
+        }
+    }
+
+    /** 执行事件的 onInitialize 动作树(事件出现/续跑接棒时)。 */
+    private void runOnInitialize(EventDef e) {
+        if (e == null || e.onInitialize.isEmpty()) return;
+        ActionContext ctx = new ActionContext(state, this, e);
+        Action.runAll(e.onInitialize, ctx);
+        if (ctx.next != null) {
+            // onInitialize 里触发了后续事件(罕见):并进主流程
+            running = state.events.require(ctx.next);
+            timer = running.time;
+            content.clear();
+            content.putAll(running.content);
         }
     }
 

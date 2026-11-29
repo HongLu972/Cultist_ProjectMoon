@@ -48,4 +48,15 @@ public class Element {
         }
         return null;
     }
+
+    /** 热重载:把 fresh 定义的字段复制到本对象(不复制 id)。保持对象身份,所有活引用自动跟随新数据。 */
+    public void copyFrom(Element o) {
+        image = o.image;
+        aspects = o.aspects;
+        hiddenAspects = o.hiddenAspects;
+        lifetime = o.lifetime;
+        decayTo = o.decayTo;
+        stackable = o.stackable;
+        triggers = o.triggers;
+    }
 }

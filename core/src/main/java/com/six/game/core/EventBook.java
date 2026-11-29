@@ -28,4 +28,9 @@ public class EventBook {
     public Collection<EventDef> all() {
         return byId.values();
     }
+
+    /** 热重载用:移除事件定义;返回被移除的旧定义,没有则 null。 */
+    public EventDef remove(String id) {
+        return byId.remove(id);
+    }
 }

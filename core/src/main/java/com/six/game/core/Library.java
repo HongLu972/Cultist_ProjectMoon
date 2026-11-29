@@ -63,4 +63,30 @@ public class Library {
     public Collection<EndingDef> endings() {
         return endings.values();
     }
+
+    // ---------------------------------------------------------------- 热重载支持(查找不抛错 + 增删)
+
+    public Element find(String id) {
+        return elements.get(id);
+    }
+
+    public VerbDef findVerb(String id) {
+        return verbs.get(id);
+    }
+
+    public EndingDef findEnding(String id) {
+        return endings.get(id);
+    }
+
+    public Element removeElement(String id) {
+        return elements.remove(id);
+    }
+
+    public VerbDef removeVerb(String id) {
+        return verbs.remove(id);
+    }
+
+    public EndingDef removeEnding(String id) {
+        return endings.remove(id);
+    }
 }

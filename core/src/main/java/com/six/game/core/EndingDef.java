@@ -19,4 +19,10 @@ public class EndingDef {
         public float time;   // 在第几秒出现
         public String text;  // 显示的文字（支持变量替换，如 "牺牲了 {casualty} 人"）
     }
+
+    /** 热重载:原地更新字段,保持对象身份。 */
+    public void copyFrom(EndingDef o) {
+        type = o.type;
+        review = o.review;
+    }
 }

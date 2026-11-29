@@ -1,6 +1,6 @@
 [English](./README_en.md) | [中文](./README.md)
 
-# Cultist Simulator (Project Moon Mod) – Data & System API Documentation v1.0.0-beta.3
+# Cultist Simulator (Project Moon Mod) – Data & System API Documentation v1.0.0-beta.4
 
 This game is built on a **purely data-driven** architecture. By modifying JSON files, you can completely rewrite the story, adjust numerical values, add new cards, or even create large-scale story mods—all without touching a single line of Java code. **Additionally, the game features a built-in visual Mod Editor, allowing you to easily create your own mods without writing any code!**
 
@@ -99,6 +99,8 @@ The heart of the game. Contains event bodies, timelines, forced draining, and ac
 | `input` | Object | (Optional) Aspect threshold required to start, e.g., `{"body": 1}`. |
 | `slots` | Array | (Optional) List of extra slots. `accepts` restricts aspects; `required` means mandatory. |
 | `action` | Array | (Optional) Action tree executed upon resolution. |
+| `onInitialize` | Array | (Optional) **On-initialize action tree** (new in beta.4). Fires the instant the event appears and starts its countdown — no need to wait for resolution. Great for entrance notices or seeding the content container. |
+| `content` | Object | (Optional) **Initial event content** (new in beta.4), e.g., `{"evidence": 2}`. The content is an independent counter space owned by the event window: `get_from_slot` adds into it, `check_content` checks it, and the detail panel shows it live as "Container: ...". |
 | `products` | Array | (Optional) List of products. Delivered via the `{"type": "produce"}` node. |
 
 ### 4.2 Action Tree Nodes (Action)
@@ -131,10 +133,17 @@ Weights don't need to sum to 100 — the engine normalizes automatically.
 *   `{"type": "destroy", "target": "curse", "amount": 1}`: Destroys up to `amount` unlocked loose cards on the table matching the target aspect (or id) (`amount: -1` = all; cards inside windows/slots are untouched; fails if nothing was destroyed).
 *   `{"type": "stop_event", "event": "time_A"}`: Stops every run of the given event (background loops, delayed triggers, running windows); succeeds if anything was stopped.
 
+#### Event Container (new in beta.4)
+*   `{"type": "get_from_slot", "aspect": "evidence", "max": 3}`: Counts the total amount of `aspect` across this window's slots (or unlocked table cards when there is no window) and adds `min(total, max)` into this event's content. Always succeeds. Omit `max` for no cap.
+*   `{"type": "check_content", "aspect": "evidence", "amount": 2}`: Succeeds if this event's content holds at least `amount` of `aspect` (background events have no window and fail).
+*   `{"type": "trigger_remain_content", "event": "next_stage"}`: Triggers the next event **while keeping this event's content** (a normal chain resets the container to the new event's `content` initial value) — for story bookkeeping that accumulates across events.
+
 #### System Commands
 *   `{"type": "unlock_verb", "verb": "study"}`: Unlocks a new permanent action window.
 *   `{"type": "play_music", "track": "audio/bgm_boss.ogg"}`: Switches background music.
 *   `{"type": "modify_aspects", "target": "health", "aspects": {"tired": 1, "body": -1}}`: **Modifies card instance aspects**.
+*   `{"type": "enable", "feature": "pause"}` / `{"type": "disable", "feature": "pause"}`: Re-enable/disable a feature (new in beta.4). `feature` accepts `"pause"` (spacebar pause), `"speed"` (speed panel), `"save"`, `"load"`, or `"menu"` (save & exit to main menu). Disabled buttons are greyed out and unclickable.
+*   `{"type": "set_speed", "value": 2}`: Sets the global time multiplier (new in beta.4; 0 effectively freezes the world, and the speed panel highlights in sync).
 
 ---
 
@@ -164,6 +173,7 @@ Options presented to the player on the new game screen.
 3.  **Temporary Aspects**: `modify_aspects` action.
 4.  **Priority-Based Draining**: `"forceDrainAspects": ["hope", "despair"]`.
 5.  **Mod Hot-Reloading**: Prioritizes external files.
+6.  **Event Content as Story Bookkeeping (beta.4)**: Combine event `content` + `get_from_slot` + `check_content` to accumulate "clue points" across a long story chain: convert played cards into the container with `get_from_slot`, gate later events with `check_content`, and keep the container alive across events with `trigger_remain_content`.
 
 ---
 
@@ -173,6 +183,11 @@ Options presented to the player on the new game screen.
 *   **Shortcuts**: Press `Esc` in-game (or click ☰ top-left) to open the **full-screen system menu** (resume / save / load / mod manager / volume). (Press `Space` to purely pause/resume time).
 *   **Menu Operations**: Includes 20 independent save slots with **custom naming** (e.g., "First Despair").
 *   **Save Location**: Stored in `saves/slot_1.json` ~ `slot_20.json`. Perfectly restores card coordinates, event timers, slot data, and the review chronicle.
+
+### 🧯 9.1.5 Mod Manager & Data Validation (new in beta.4)
+*   Open `🛠️ Mod Manager` from the system menu: lists installed mods, **🔥 Hot-Reload Game Data** (same pipeline as in-game `F5`), **✅ Validate Data (no apply)**, **📂 Open Mod Folder**, and the advanced Mod Editor.
+*   **Hot-Reload**: Re-reads all data JSON (mods included) and only applies in place if validation passes; on failure the live game data is untouched and **every error** is listed. On success the game UI and UI texts refresh automatically (brand-new glyphs need a restart to render).
+*   **Validate Data**: Fully parses all JSON without touching the running game and lists every error at once — use it to debug your mod while writing it.
 
 ### 🧩 9.2 Mod Loading
 1. Create a `mods` folder in the game root directory.

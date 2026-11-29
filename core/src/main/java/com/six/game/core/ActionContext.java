@@ -12,6 +12,8 @@ public class ActionContext {
     public final EventDef event;
     /** 窗口内被 trigger 的后续事件 id。只取第一个。 */
     public String next;
+    /** trigger_remain_content 置位:续跑下一事件时保留本事件容器(不重置为新事件的 content)。 */
+    public boolean keepContent;
 
     public ActionContext(GameState state, Situation situation, EventDef event) {
         this.state = state;

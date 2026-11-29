@@ -1,0 +1,7 @@
+{
+"language": "en",
+"speeds": [ 1, 1.5, 2, 10, 20, 325 ],
+"enableModEditor": true,
+"windowTitle": "是模拟器啊",
+"windowIcon": "img/icons/araya.png"
+}

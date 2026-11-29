@@ -431,4 +431,101 @@ public final class Actions {
             return ctx.state.stopEvent(event) > 0;
         }
     }
+
+    /**
+     * "get_from_slot":统计本窗口槽里 aspect 词条的总数量(无窗口时统计桌面未锁定牌),
+     * 把 min(总数, max) 加进本事件容器 content。永远成功。
+     */
+    public static class GetFromSlot extends Action {
+        public String aspect;
+        public int max = Integer.MAX_VALUE;
+
+        @Override
+        public boolean execute(ActionContext ctx) {
+            if (aspect == null || aspect.isEmpty()) return false;
+            int total = 0;
+            if (ctx.situation != null) {
+                for (Slot s : ctx.situation.slots) {
+                    if (s.content != null) {
+                        ElementInstance c = s.content;
+                        total += c.aspects().getOrDefault(aspect, 0) * c.count;
+                    }
+                }
+            } else {
+                for (ElementInstance c : ctx.state.cards) {
+                    if (!c.locked) total += c.aspects().getOrDefault(aspect, 0) * c.count;
+                }
+            }
+            if (ctx.situation != null) {
+                ctx.situation.content.merge(aspect, Math.min(total, max), Integer::sum);
+            }
+            return true;
+        }
+    }
+
+    /** "check_content":检查本事件容器的 aspect 数量是否 &gt;= amount。没有窗口(后台事件)时失败。 */
+    public static class CheckContent extends Action {
+        public String aspect;
+        public int amount = 1;
+
+        @Override
+        public boolean execute(ActionContext ctx) {
+            if (ctx.situation == null || aspect == null) return false;
+            return ctx.situation.content.getOrDefault(aspect, 0) >= amount;
+        }
+    }
+
+    /**
+     * "trigger_remain_content":触发后续事件,但保留本事件的容器(不像普通续跑那样重置)。
+     * 窗口里接棒运行;没有窗口时退化为后台触发(容器无从保留)。
+     */
+    public static class TriggerRemainContent extends Action {
+        public String event;
+
+        @Override
+        public boolean execute(ActionContext ctx) {
+            if (ctx.situation != null) {
+                if (ctx.next == null) {
+                    ctx.next = event;
+                    ctx.keepContent = true;
+                }
+            } else {
+                ctx.state.runBackground(event);
+            }
+            return true;
+        }
+    }
+
+    /** "enable":恢复一个被 disable 的功能(如 "pause"/"save"/"load"/"menu"/"speed")。永远成功。 */
+    public static class Enable extends Action {
+        public String feature;
+
+        @Override
+        public boolean execute(ActionContext ctx) {
+            if (feature != null) ctx.state.disabledFeatures.remove(feature);
+            return true;
+        }
+    }
+
+    /** "disable":禁用一个功能("pause"暂停、"save"存档、"load"读档、"menu"回主菜单、"speed"倍速)。永远成功。 */
+    public static class Disable extends Action {
+        public String feature;
+
+        @Override
+        public boolean execute(ActionContext ctx) {
+            if (feature != null) ctx.state.disabledFeatures.add(feature);
+            return true;
+        }
+    }
+
+    /** "set_speed":把时间倍速设为 value(0 相当于冻结世界)。永远成功。 */
+    public static class SetSpeed extends Action {
+        public float value = 1f;
+
+        @Override
+        public boolean execute(ActionContext ctx) {
+            ctx.state.speedScale = value;
+            return true;
+        }
+    }
 }

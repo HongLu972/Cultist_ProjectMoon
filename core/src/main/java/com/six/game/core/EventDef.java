@@ -45,8 +45,37 @@ public class EventDef {
 
     public ArrayList<String> forceDrainAspects = new ArrayList<>();
 
+    /**
+     * 事件容器("content"):一份随事件创建/读条初始化的独立词条空间。
+     * get_from_slot 往里加,check_content 检查;窗口详情面板会实时显示当前值。
+     */
+    public HashMap<String, Integer> content = new HashMap<>();
+    /** 开始读条(出现)后立刻执行的动作树 — 在倒计时结束之前运行,不是结算时。 */
+    public ArrayList<Action> onInitialize = new ArrayList<>();
+
     public static class Product {
         public String card;
         public int amount = 1;
+    }
+
+    /**
+     * 热重载:把 fresh 定义的字段复制到本对象(不复制 id)。保持对象身份 —
+     * 正在运行的事件结算时读取的就是新动作树,等待中的事件按新 input/槽位判定。
+     * 注意:已打开窗口的槽位 accepts 是构造时拷走的旧引用,关窗重开才生效。
+     */
+    public void copyFrom(EventDef o) {
+        forceDrainAspect = o.forceDrainAspect;
+        icon = o.icon;
+        start = o.start;
+        slot = o.slot;
+        autoStart = o.autoStart;
+        time = o.time;
+        input = o.input;
+        slots = o.slots;
+        action = o.action;
+        products = o.products;
+        forceDrainAspects = o.forceDrainAspects;
+        content = o.content;
+        onInitialize = o.onInitialize;
     }
 }

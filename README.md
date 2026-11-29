@@ -1,6 +1,6 @@
 [English](./README_en.md) | 中文
 
-# 月计模拟器 (Cultist Project Moon) 数据与系统 API 文档 v1.0.0-beta.3
+# 月计模拟器 (Cultist Project Moon) 数据与系统 API 文档 v1.0.0-beta.4
 
 本游戏采用**纯数据驱动（Data-Driven）**架构。通过修改 JSON 文件，你可以完全重写剧情、修改数值、增加卡牌、乃至制作大型剧情 Mod，而无需改动任何 Java 代码。**同时，游戏内置了强大的可视化 Mod 编辑器，即便你不会写代码也能轻松搓出属于你的模组喵！**
 
@@ -99,6 +99,8 @@
 | `input` | Object | (可选) 启动所需的词条门槛，如 `{"body": 1}`。 |
 | `slots` | Array | (可选) 事件额外生成的槽位列表。`id`: 唯一 ID；`accepts`: 限制放入卡牌必须带有的词条；`required`: 是否必填。 |
 | `action` | Array | (可选) 结算时执行的动作树。 |
+| `onInitialize` | Array | (可选) **出现时动作树**（beta.4 新增）。事件开始读条的那一刻立刻执行（不用等倒计时结束），适合做入场提示、初始容器填充。 |
+| `content` | Object | (可选) **事件容器初始值**（beta.4 新增），如 `{"evidence": 2}`。容器是事件窗口的独立计数空间：`get_from_slot` 往里加、`check_content` 检查，详情面板实时显示"容器: xxx"。 |
 | `products` | Array | (可选) 产物列表。配合 `{"type": "produce"}` 节点发放。 |
 
 ### 4.2 动作树节点 (Action)
@@ -131,10 +133,17 @@
 *   `{"type": "destroy", "target": "curse", "amount": 1}`：摧毁桌面上带 target 词条（或 id）的未锁定散牌（`amount: -1` = 全部；窗口槽里的牌不受影响；一张都没摧到或不够数则失败）。
 *   `{"type": "stop_event", "event": "time_A"}`：停止指定事件的一切运行（后台循环、延时触发、正在跑的窗口），停到了即成功。
 
+#### 事件容器（beta.4 新增）
+*   `{"type": "get_from_slot", "aspect": "evidence", "max": 3}`：统计本窗口槽里 aspect 词条的总数量（无窗口时统计桌面未锁定牌），把 `min(总数, max)` 加进本事件的容器。永远成功。`max` 不填表示不设上限。
+*   `{"type": "check_content", "aspect": "evidence", "amount": 2}`：检查本事件容器的 aspect 数量是否 ≥ amount（后台事件没有窗口，判失败）。
+*   `{"type": "trigger_remain_content", "event": "next_stage"}`：触发后续事件，但**保留本事件的容器**（普通续跑会把容器重置成新事件的 `content` 初值），用来做跨事件累计的剧情记账。
+
 #### 系统指令
 *   `{"type": "unlock_verb", "verb": "study"}`：解锁一个新的常驻行动窗口。
 *   `{"type": "play_music", "track": "audio/bgm_boss.ogg"}`：无缝切换背景音乐。
 *   `{"type": "modify_aspects", "target": "health", "aspects": {"tired": 1, "body": -1}}`：**修改卡牌实例的属性**。给卡牌加上或减去临时的词条，UI 上会实时显示，随存档保存。
+*   `{"type": "enable", "feature": "pause"}` / `{"type": "disable", "feature": "pause"}`：恢复/禁用某项功能（beta.4 新增）。`feature` 可选 `"pause"`（空格暂停）、`"speed"`（倍速面板）、`"save"`（保存游戏）、`"load"`（读取游戏）、`"menu"`（保存并回主菜单）。被禁用的按钮会置灰且不可点。
+*   `{"type": "set_speed", "value": 2}`：把全局时间倍速设为 value（beta.4 新增；0 相当于冻结世界，倍速面板会同步高亮）。
 
 ---
 
@@ -205,6 +214,8 @@
     事件里的 `"forceDrainAspects": ["hope", "despair"]`。它会优先吸桌面上的希望，吸不到才吸绝望。
 5.  **纯外部 Mod 热重载**：
     在 exe 同级目录建 `mods/MyMod/`，把 JSON、图片、音频扔进去。游戏启动时会优先读取外面的文件，实现**免编译热更新**。
+6.  **事件容器做剧情记账（beta.4）**：
+    事件 `content` + `get_from_slot` + `check_content` 三件套，可以在长剧情链里攒"线索点数"：每一步用 `get_from_slot` 把玩家放进槽的牌折算进容器，后续事件用 `check_content` 判断门槛，`trigger_remain_content` 保证容器跨事件累计不丢。
 
 ---
 
@@ -214,6 +225,11 @@
 *   **快捷键**：游戏内按 `Esc`（或点左上角 ☰）呼出**全屏系统菜单**（返回游戏 / 存读档 / 打开 Mod 管理器 / 音量调节）。（空格键用于纯粹暂停/恢复时间）。
 *   **菜单操作**：包含 20 个独立存档槽位，支持**自定义存档命名**。
 *   **存档位置**：保存在游戏根目录下的 `saves/slot_1.json` ~ `slot_20.json`，完美恢复卡牌坐标、事件倒计时、槽位数据以及报幕编年史。
+
+### 🧯 9.1.5 Mod 管理器与数据校验（beta.4 新增）
+*   系统菜单点 `🛠️ 打开 Mod 管理器`：列出已装模组、**🔥 热重载游戏数据**（与游戏内 `F5` 相同管线）、**✅ 校验数据(不应用)**、**📂 打开 Mod 文件夹**、进入高级制作器。
+*   **热重载**：重新读取全部数据 JSON（含模组），校验通过才原地应用；失败则现役数据一字未动，并把**全部报错**逐条列出来。成功后自动刷新游戏 UI 与界面文字（新汉字字形需重启才有）。
+*   **校验数据**：完整解析全部 JSON 但不改动正在运行的游戏，把所有报错一次性列出来——写 Mod 时先用它查错喵。
 
 ### 🧩 9.2 可视化 Mod 编辑器
 *   在游戏主界面（或左上角系统菜单）点击 `🛠️ 制作 Mod` 即可打开。

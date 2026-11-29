@@ -20,14 +20,14 @@ import java.util.Set;
 
 public class Ui implements Disposable {
     public final BitmapFont font;
-    public final TextBook texts;
+    /** 界面文字表。非 final:热重载时可整体换成新读取的表(setTexts)。 */
+    public TextBook texts;
     private final Texture white;
     private final TextureRegionDrawable whiteDrawable;
     private final Map<String, Texture> textures = new HashMap<>();
 
     public Ui(FileHandle ttf, String contentText, TextBook texts) {
         this.texts = texts;
-
         FreeTypeFontGenerator gen = new FreeTypeFontGenerator(ttf);
         FreeTypeFontGenerator.FreeTypeFontParameter p = new FreeTypeFontGenerator.FreeTypeFontParameter();
         p.size = 22;
@@ -72,6 +72,11 @@ public class Ui implements Disposable {
         white = new Texture(pm);
         pm.dispose();
         whiteDrawable = new TextureRegionDrawable(new TextureRegion(white));
+    }
+
+    /** 热重载:整体替换界面文字表(字体图集不变,新字形的字要重启后才有)。 */
+    public void setTexts(TextBook newTexts) {
+        if (newTexts != null) this.texts = newTexts;
     }
 
     public Texture texture(String path) {

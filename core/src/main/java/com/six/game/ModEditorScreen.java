@@ -83,6 +83,14 @@ public class ModEditorScreen implements Screen {
         btnScenario = createNavBtn(t("开局制作", "Scenarios"), "SCENARIO", navBar);
         btnConfig = createNavBtn(t("全局配置", "Config"), "CONFIG", navBar);
 
+        navGroup.add(btnCard, btnEvent, btnEnding, btnVerb, btnScenario, btnConfig);
+
+        // 第一行只有 6 个页签 + 返回按钮:全部按钮挤一行时 1280 宽度放不下,最右侧按钮会被挤出界面
+        TextButton btnBack = createActionBtn(t("返回主菜单", "Back to Menu"), () -> ((Main) Gdx.app.getApplicationListener()).showMainMenu());
+        navBar.add().expandX();
+        navBar.add(btnBack).row();
+
+        // 第二行:导入 / 打开文件夹 / 模组名 / 保存
         TextButton btnImport = createActionBtn(t("📂 导入模组", "📂 Import Mod"), this::importMod);
         navBar.add(btnImport).padRight(10);
 
@@ -95,18 +103,13 @@ public class ModEditorScreen implements Screen {
         });
         navBar.add(btnOpenFolder).padRight(10);
 
-        navGroup.add(btnCard, btnEvent, btnEnding, btnVerb, btnScenario, btnConfig);
-
         navBar.add(new Label(t("当前模组名:", "Current Mod Name:"), ui.labelStyle(Color.WHITE))).padLeft(10).padRight(5);
         modNameField = new TextField(currentModName, ui.textFieldStyle());
         navBar.add(modNameField).width(200).padRight(10);
 
         TextButton btnSave = createActionBtn(t("💾 保存导出全部", "💾 Save & Export"), this::saveModToDisk);
-        TextButton btnBack = createActionBtn(t("返回主菜单", "Back to Menu"), () -> ((Main) Gdx.app.getApplicationListener()).showMainMenu());
-
         navBar.add().expandX();
-        navBar.add(btnSave).padRight(10);
-        navBar.add(btnBack);
+        navBar.add(btnSave);
         root.add(navBar).growX().row();
 
         Table mainSplit = new Table();
@@ -424,6 +427,16 @@ public class ModEditorScreen implements Screen {
         inputBox.add(addInputBtn).left().row();
         form.add(inputBox).colspan(2).left().padBottom(15).row();
 
+        // 事件容器:事件出现时初始化的独立词条空间(get_from_slot/check_content 动作读写,详情面板实时显示)
+        Table contentBox = new Table();
+        contentBox.add(new Label(t("事件容器初始值(content):", "Initial Event Content:"), ui.labelStyle(Color.WHITE))).left().colspan(3).row();
+        if (editData != null && editData.content != null) {
+            for (Map.Entry<String, Integer> entry : editData.content.entrySet()) addInputRow(contentBox, entry.getKey(), String.valueOf(entry.getValue()));
+        }
+        TextButton addContentBtn = createActionBtn(t("+ 添加容器词条", "+ Add Content Aspect"), () -> addInputRow(contentBox, "", "1"));
+        contentBox.add(addContentBtn).left().row();
+        form.add(contentBox).colspan(2).left().padBottom(15).row();
+
         form.add(new Label(t("动作树(可视化):", "Action Tree (Visual):"), ui.labelStyle(Color.GOLD))).colspan(2).left().row();
         Table actionTreeBox = new Table();
         actionTreeBox.top().left();
@@ -432,6 +445,16 @@ public class ModEditorScreen implements Screen {
         TextButton addActionBtn = createActionBtn(t("+ 添加根动作", "+ Add Root Action"), () -> addActionBlock(actionTreeBox, null));
         form.add(addActionBtn).colspan(2).left().padBottom(5).row();
         form.add(actionTreeBox).colspan(2).left().padBottom(20).row();
+
+        // 出现时动作树:事件开始读条(倒计时开始)的那一刻立刻执行,不用等结算
+        form.add(new Label(t("出现时动作树(开始读条立刻触发):", "On-Initialize Tree (fires when the event appears):"), ui.labelStyle(Color.GOLD))).colspan(2).left().row();
+        Table initTreeBox = new Table();
+        initTreeBox.top().left();
+        if (editData != null && editData.onInitialize != null) for (Action act : editData.onInitialize) addActionBlock(initTreeBox, act);
+
+        TextButton addInitBtn = createActionBtn(t("+ 添加出现时动作", "+ Add On-Initialize Action"), () -> addActionBlock(initTreeBox, null));
+        form.add(addInitBtn).colspan(2).left().padBottom(5).row();
+        form.add(initTreeBox).colspan(2).left().padBottom(20).row();
 
         TextButton saveBtn = createActionBtn(editData == null ? t("暂存事件", "Draft Event") : t("保存修改", "Save Changes"), () -> {
             if (idField.getText().isEmpty()) return;
@@ -445,7 +468,9 @@ public class ModEditorScreen implements Screen {
             e.slots = parseSlotDefTable(slotListBox);
             e.forceDrainAspects = parseForceDrainTable(drainBox);
             e.input = parseInputTable(inputBox);
+            e.content = parseInputTable(contentBox);
             e.action = parseActionTree(actionTreeBox);
+            e.onInitialize = parseActionTree(initTreeBox);
 
             draftEvents.add(e);
             draftZh.put("event." + e.id + ".name", nameField.getText());
@@ -767,7 +792,7 @@ public class ModEditorScreen implements Screen {
         block.pad(5).left().top();
 
         SelectBox<String> typeBox = new SelectBox<>(ui.selectBoxStyle());
-        typeBox.setItems("create", "consume", "drain", "check", "chance", "trigger", "end_game", "unlock_verb", "play_music", "modify_aspects", "random_create", "random_trigger", "random_do", "transform", "record", "set_flag", "check_flag", "check_count", "destroy", "stop_event");
+        typeBox.setItems("create", "consume", "drain", "check", "chance", "trigger", "end_game", "unlock_verb", "play_music", "modify_aspects", "random_create", "random_trigger", "random_do", "transform", "record", "set_flag", "check_flag", "check_count", "destroy", "stop_event", "get_from_slot", "check_content", "trigger_remain_content", "enable", "disable", "set_speed");
         // 👈 核心修复 1：拉宽下拉框，防止 random_ 截断
         block.add(typeBox).width(180).padRight(10);
 
@@ -837,6 +862,18 @@ public class ModEditorScreen implements Screen {
                 TextButton addOpt = createActionBtn(t("+ 添加项", "+ Add Option"), () -> addRandomRow(optsBox, tName, "", "", "1", null));
                 params.add(optsBox).left().row();
                 params.add(addOpt).left().padTop(5);
+            } else if (tName.equals("get_from_slot")) {
+                TextField f = new TextField("", ui.textFieldStyle()); f.setName("target"); f.setMessageText(t("词条", "Aspect")); params.add(f).width(120);
+                TextField a = new TextField("1", ui.textFieldStyle()); a.setName("amount"); a.setMessageText(t("上限max", "Max")); params.add(a).width(60);
+            } else if (tName.equals("check_content")) {
+                TextField f = new TextField("", ui.textFieldStyle()); f.setName("target"); f.setMessageText(t("词条", "Aspect")); params.add(f).width(120);
+                TextField a = new TextField("1", ui.textFieldStyle()); a.setName("amount"); params.add(a).width(60);
+            } else if (tName.equals("trigger_remain_content") || tName.equals("enable") || tName.equals("disable")) {
+                TextField f = new TextField("", ui.textFieldStyle()); f.setName("target");
+                String hint = tName.equals("enable") || tName.equals("disable") ? t("功能名 pause/save/load/menu/speed", "Feature pause/save/load/menu/speed") : t("事件ID", "Event ID");
+                f.setMessageText(hint); params.add(f).width(200);
+            } else if (tName.equals("set_speed")) {
+                TextField v = new TextField("1", ui.textFieldStyle()); v.setName("value"); v.setMessageText(t("倍速(0=冻结)", "Speed (0=freeze)")); params.add(v).width(80);
             }
 
             // 把已有动作的简单参数(目标、数量、概率……)填回输入框。
@@ -881,6 +918,12 @@ public class ModEditorScreen implements Screen {
             else if (currentExistingRef[0] instanceof Actions.CheckCount) typeBox.setSelected("check_count");
             else if (currentExistingRef[0] instanceof Actions.Destroy) typeBox.setSelected("destroy");
             else if (currentExistingRef[0] instanceof Actions.StopEvent) typeBox.setSelected("stop_event");
+            else if (currentExistingRef[0] instanceof Actions.GetFromSlot) typeBox.setSelected("get_from_slot");
+            else if (currentExistingRef[0] instanceof Actions.CheckContent) typeBox.setSelected("check_content");
+            else if (currentExistingRef[0] instanceof Actions.TriggerRemainContent) typeBox.setSelected("trigger_remain_content");
+            else if (currentExistingRef[0] instanceof Actions.Enable) typeBox.setSelected("enable");
+            else if (currentExistingRef[0] instanceof Actions.Disable) typeBox.setSelected("disable");
+            else if (currentExistingRef[0] instanceof Actions.SetSpeed) typeBox.setSelected("set_speed");
             updateParams.run();
             // 把已有动作的成功/失败分支重建回界面(以前只选中类型,分支在保存时会丢)
             for (Action child : currentExistingRef[0].onSuccess) addActionBlock(successBox, child);
@@ -941,6 +984,12 @@ public class ModEditorScreen implements Screen {
             case "destroy": return a instanceof Actions.Destroy;
             case "stop_event": return a instanceof Actions.StopEvent;
             case "random_do": return a instanceof Actions.RandomDo;
+            case "get_from_slot": return a instanceof Actions.GetFromSlot;
+            case "check_content": return a instanceof Actions.CheckContent;
+            case "trigger_remain_content": return a instanceof Actions.TriggerRemainContent;
+            case "enable": return a instanceof Actions.Enable;
+            case "disable": return a instanceof Actions.Disable;
+            case "set_speed": return a instanceof Actions.SetSpeed;
             default: return false;
         }
     }
@@ -993,6 +1042,22 @@ public class ModEditorScreen implements Screen {
         } else if (act instanceof Actions.CheckFlag) {
             setField(params, "flag", ((Actions.CheckFlag) act).flag);
             setField(params, "value", String.valueOf(((Actions.CheckFlag) act).value));
+        } else if (act instanceof Actions.GetFromSlot) {
+            Actions.GetFromSlot x = (Actions.GetFromSlot) act;
+            setField(params, "target", x.aspect);
+            setField(params, "amount", x.max == Integer.MAX_VALUE ? "" : String.valueOf(x.max));
+        } else if (act instanceof Actions.CheckContent) {
+            Actions.CheckContent x = (Actions.CheckContent) act;
+            setField(params, "target", x.aspect);
+            setField(params, "amount", String.valueOf(x.amount));
+        } else if (act instanceof Actions.TriggerRemainContent) {
+            setField(params, "target", ((Actions.TriggerRemainContent) act).event);
+        } else if (act instanceof Actions.Enable) {
+            setField(params, "target", ((Actions.Enable) act).feature);
+        } else if (act instanceof Actions.Disable) {
+            setField(params, "target", ((Actions.Disable) act).feature);
+        } else if (act instanceof Actions.SetSpeed) {
+            setField(params, "value", String.valueOf(((Actions.SetSpeed) act).value));
         }
     }
 
@@ -1152,6 +1217,35 @@ public class ModEditorScreen implements Screen {
             Actions.StopEvent c = new Actions.StopEvent();
             c.event = ((TextField) block.findActor("target")).getText();
             a = c;
+        } else if (type.equals("get_from_slot")) {
+            Actions.GetFromSlot c = new Actions.GetFromSlot();
+            c.aspect = ((TextField) block.findActor("target")).getText();
+            String maxText = ((TextField) block.findActor("amount")).getText().trim();
+            c.max = maxText.isEmpty() ? Integer.MAX_VALUE : parseInt(maxText);
+            a = c;
+        } else if (type.equals("check_content")) {
+            Actions.CheckContent c = new Actions.CheckContent();
+            c.aspect = ((TextField) block.findActor("target")).getText();
+            c.amount = parseInt(((TextField) block.findActor("amount")).getText());
+            a = c;
+        } else if (type.equals("trigger_remain_content")) {
+            Actions.TriggerRemainContent c = new Actions.TriggerRemainContent();
+            c.event = ((TextField) block.findActor("target")).getText();
+            a = c;
+        } else if (type.equals("enable") || type.equals("disable")) {
+            if (type.equals("enable")) {
+                Actions.Enable c = new Actions.Enable();
+                c.feature = ((TextField) block.findActor("target")).getText();
+                a = c;
+            } else {
+                Actions.Disable c = new Actions.Disable();
+                c.feature = ((TextField) block.findActor("target")).getText();
+                a = c;
+            }
+        } else if (type.equals("set_speed")) {
+            Actions.SetSpeed c = new Actions.SetSpeed();
+            c.value = parseFloat(((TextField) block.findActor("value")).getText(), 1f);
+            a = c;
         } else if (type.equals("random_create")) {
             Actions.RandomCreate c = new Actions.RandomCreate();
             Table optsBox = block.findActor("optsBox");
@@ -1277,13 +1371,21 @@ public class ModEditorScreen implements Screen {
         json.addClassTag("check_count", Actions.CheckCount.class);
         json.addClassTag("destroy", Actions.Destroy.class);
         json.addClassTag("stop_event", Actions.StopEvent.class);
+        json.addClassTag("get_from_slot", Actions.GetFromSlot.class);
+        json.addClassTag("check_content", Actions.CheckContent.class);
+        json.addClassTag("trigger_remain_content", Actions.TriggerRemainContent.class);
+        json.addClassTag("enable", Actions.Enable.class);
+        json.addClassTag("disable", Actions.Disable.class);
+        json.addClassTag("set_speed", Actions.SetSpeed.class);
 
         json.setElementType(Element.class, "aspects", Integer.class);
         json.setElementType(Element.class, "hiddenAspects", Integer.class);
         json.setElementType(Element.class, "triggers", Element.Trigger.class);
         json.setElementType(EventDef.class, "input", Integer.class);
+        json.setElementType(EventDef.class, "content", Integer.class);
         json.setElementType(EventDef.class, "slots", SlotDef.class);
         json.setElementType(EventDef.class, "action", Action.class);
+        json.setElementType(EventDef.class, "onInitialize", Action.class);
         json.setElementType(EventDef.class, "products", EventDef.Product.class);
         json.setElementType(Action.class, "onSuccess", Action.class);
         json.setElementType(Action.class, "onFail", Action.class);

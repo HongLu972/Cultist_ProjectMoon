@@ -125,12 +125,17 @@ public class GameScreen implements Screen {
             @Override
             public boolean keyDown(InputEvent event, int keycode) {
                 if (keycode == Input.Keys.SPACE) {
+                    if (state.disabledFeatures.contains("pause")) return true; // 被 disable("pause") 禁用
                     clock.paused = !clock.paused;
                     pausedLabel.setVisible(clock.paused);
                     return true;
                 }
                 if (keycode == Input.Keys.ESCAPE) {
                     openSystemMenu();
+                    return true;
+                }
+                if (keycode == Input.Keys.F5) {
+                    handleReload();
                     return true;
                 }
                 return false;
@@ -205,6 +210,28 @@ public class GameScreen implements Screen {
             new SystemMenuScreen(ui, state, this, onExitToMenu));
     }
 
+    /**
+     * F5 热重载:重读全部数据 JSON,校验通过才原地应用;失败则数据一字未动。
+     * 结果与清理摘要写入左下角日志;成功后强制全量重建 UI,所有 actor 读到新定义。
+     */
+    private void handleReload() {
+        Main.ReloadResult r = ((Main) Gdx.app.getApplicationListener()).reloadContent();
+        if (!r.ok) {
+            logPanel.add("【热重载失败】现役数据未变更:", ui);
+            for (String e : r.errors) logPanel.add("· " + e, ui);
+            return;
+        }
+        List<String> notes = state.purgeRemovedContent();
+        dirty = true;
+        logPanel.add(r.summary, ui);
+        for (String n : notes) logPanel.add("· " + n, ui);
+    }
+
+    /** 供 Mod 管理器重载成功后调用:强制下一帧全量重建 UI。 */
+    public void markDirtyForRebuild() {
+        dirty = true;
+    }
+
     private void buildSpeedBar(float[] speeds) {
         speedBar.add(pausedLabel).padRight(14);
         ButtonGroup<TextButton> group = new ButtonGroup<>();
@@ -215,11 +242,15 @@ public class GameScreen implements Screen {
             b.addListener(new ChangeListener() {
                 @Override
                 public void changed(ChangeEvent event, Actor actor) {
-                    if (b.isChecked()) clock.speed = speed;
+                    if (state.disabledFeatures.contains("speed")) return; // 被 disable("speed") 禁用
+                    if (b.isChecked()) {
+                        clock.speed = speed;
+                        state.speedScale = speed; // set_speed 动作改的就是这个全局倍率
+                    }
                 }
             });
             speedBar.add(b).size(70, 34).padLeft(4);
-            if (speed == 1f) b.setChecked(true);
+            if (speed == state.speedScale) b.setChecked(true); // 与 set_speed 动作保持同步
         }
     }
 
@@ -565,24 +596,33 @@ public class GameScreen implements Screen {
             if (ringSr == null) ringSr = new ShapeRenderer();
             Gdx.gl.glEnable(GL20.GL_BLEND);
             ringSr.setProjectionMatrix(worldStage.getCamera().combined);
-            ringSr.begin(ShapeRenderer.ShapeType.Filled);
             tmp.set(getWidth() / 2f, getHeight() / 2f);
             localToStageCoordinates(tmp);
             float cx = tmp.x, cy = tmp.y;
-            float r = TOKEN * 0.60f, th = 5f;
+            float inner = TOKEN * 0.5f, th = 5f; // 环带悬在 token 外圈,不遮挡图标/文字
             int seg = 48;
-            // 轨道环(半透明黑) → 内圆抹回图标底色 → 进度弧(金色,自正上方顺时针) → 内圆再抹一次
+            ringSr.begin(ShapeRenderer.ShapeType.Filled); // annulus 手工拼三角形,Filled=GL_TRIANGLES
+            // 轨道环带(半透明黑) → 进度环带(金色,自正上方顺时针)
             ringSr.setColor(0f, 0f, 0f, 0.55f * parentAlpha);
-            ringSr.arc(cx, cy, r, 0f, 360f, seg);
-            ringSr.setColor(TOKEN_BG);
-            ringSr.arc(cx, cy, r - th, 0f, 360f, seg);
+            annulus(ringSr, cx, cy, inner, inner + th, seg, 0f, 360f);
             ringSr.setColor(0.85f, 0.68f, 0.25f, 0.95f * parentAlpha);
-            ringSr.arc(cx, cy, r, -90f, 360f * frac, seg);
-            ringSr.setColor(TOKEN_BG);
-            ringSr.arc(cx, cy, r - th, 0f, 360f, seg);
+            annulus(ringSr, cx, cy, inner, inner + th * frac, seg, -90f, 360f * frac);
             ringSr.end();
             Gdx.gl.glDisable(GL20.GL_BLEND);
             batch.begin();
+        }
+    }
+
+    /** 用三角形近似画一个环带(内半径 inner,外半径 outer,自 startDeg 顺时针 sweepDeg 度)。不触碰圆心,不会盖住图标。 */
+    private static void annulus(ShapeRenderer sr, float cx, float cy, float inner, float outer, int seg, float startDeg, float sweepDeg) {
+        if (outer - inner < 0.01f) return;
+        for (int i = 0; i < seg; i++) {
+            float a0 = (float) Math.toRadians(startDeg + sweepDeg * i / seg);
+            float a1 = (float) Math.toRadians(startDeg + sweepDeg * (i + 1) / seg);
+            float c0 = (float) Math.cos(a0), s0 = (float) Math.sin(a0);
+            float c1 = (float) Math.cos(a1), s1 = (float) Math.sin(a1);
+            sr.triangle(cx + c0 * inner, cy + s0 * inner, cx + c0 * outer, cy + s0 * outer, cx + c1 * outer, cy + s1 * outer);
+            sr.triangle(cx + c0 * inner, cy + s0 * inner, cx + c1 * outer, cy + s1 * outer, cx + c1 * inner, cy + s1 * inner);
         }
     }
 

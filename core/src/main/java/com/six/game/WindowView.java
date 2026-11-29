@@ -14,6 +14,7 @@ import com.six.game.core.Situation;
 import com.six.game.core.Slot;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 局面详情面板:停靠在屏幕右侧的共享区域(密教式)。
@@ -33,6 +34,7 @@ public class WindowView extends Table {
     public final Table header; // 暴露标题栏(点击可弹出信息卡)
     private final Ui ui;
     private final Label descLabel;
+    private final Label contentLabel;
     private final Label status;
     private final TextButton startButton;
 
@@ -77,6 +79,13 @@ public class WindowView extends Table {
         descLabel.setTouchable(Touchable.disabled);
         descLabel.setVisible(false);
         add(descLabel).width(CONTENT_W).padTop(2).padBottom(4).row();
+
+        // 事件容器实时值(get_from_slot 等动作写入)
+        contentLabel = new Label("", ui.labelStyle(new Color(0.55f, 0.85f, 0.6f, 1f)));
+        contentLabel.setWrap(true);
+        contentLabel.setTouchable(Touchable.disabled);
+        contentLabel.setVisible(false);
+        add(contentLabel).width(CONTENT_W).padTop(2).padBottom(4).row();
 
         Table slotRow = new Table();
         for (int i = 0; i < situation.slots.size(); i++) {
@@ -141,6 +150,17 @@ public class WindowView extends Table {
         }
         if (!d.equals(descLabel.getText().toString())) descLabel.setText(d);
         descLabel.setVisible(!d.isEmpty());
+
+        // 容器实时值(按 aspect 名排序,数量为 0 的不显示)
+        StringBuilder sb = new StringBuilder();
+        for (Map.Entry<String, Integer> e : new java.util.TreeMap<>(situation.content).entrySet()) {
+            if (e.getValue() == null || e.getValue() == 0) continue;
+            if (sb.length() > 0) sb.append(", ");
+            sb.append(ui.texts.get("aspect." + e.getKey() + ".name", e.getKey())).append("×").append(e.getValue());
+        }
+        String c = sb.length() > 0 ? ui.texts.get("ui.content_label", "容器: ") + sb : "";
+        if (!c.equals(contentLabel.getText().toString())) contentLabel.setText(c);
+        contentLabel.setVisible(!c.isEmpty());
 
         startButton.setDisabled(!situation.canStart());
     }
